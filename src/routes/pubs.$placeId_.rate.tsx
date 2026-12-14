@@ -31,8 +31,8 @@ export const Route = createFileRoute("/pubs/$placeId_/rate")({
       .maybeSingle();
     if (pub) return { pub: pub as Pub };
     try {
-      const { fetchPlaceDetails } = await import("@/lib/places.functions");
-      const details = await fetchPlaceDetails({ data: { placeId: params.placeId } });
+      const { getPlaceDetails } = await import("@/lib/places-client");
+      const details = await getPlaceDetails(params.placeId);
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         await supabase.from("pubs").upsert(details, { onConflict: "place_id" });

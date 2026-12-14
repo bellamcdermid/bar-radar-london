@@ -46,8 +46,8 @@ export const Route = createFileRoute("/pubs/$placeId")({
     if (pub) return { pub: pub as Pub };
     // Fallback: pub not yet cached — fetch lightweight details from Google.
     try {
-      const { fetchPlaceDetails } = await import("@/lib/places.functions");
-      const details = await fetchPlaceDetails({ data: { placeId: params.placeId } });
+      const { getPlaceDetails } = await import("@/lib/places-client");
+      const details = await getPlaceDetails(params.placeId);
       // Cache for next time — only signed-in users may write to the pub cache.
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { loadGoogleMaps } from "@/lib/google-maps";
-import { useServerFn } from "@tanstack/react-start";
-import { searchNearbyPubs, type NearbyPub } from "@/lib/places.functions";
+import { searchPubs as search, type NearbyPub } from "@/lib/places-client";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Loader2, Search } from "lucide-react";
@@ -49,7 +48,6 @@ export function PubMap() {
   const mapRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
   const navigate = useNavigate();
-  const search = useServerFn(searchNearbyPubs);
   const [loading, setLoading] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -92,7 +90,7 @@ export function PubMap() {
       const center = mapRef.current.getCenter();
       const lat = center.lat();
       const lng = center.lng();
-      const pubs = await search({ data: { lat, lng, radius: 1500 } });
+      const pubs = await search({ lat, lng, radius: 1500 });
       if (pubs.length === 0) {
         setLoading(false);
         return;

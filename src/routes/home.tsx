@@ -1,9 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Flame, Loader2, Lock, LocateFixed, Search, Wine } from "lucide-react";
 import { HomeMap, type HomeMapHandle, type MapPin } from "@/components/HomeMap";
-import { searchNearbyPubs, type NearbyPub } from "@/lib/places.functions";
+import { searchPubs, type NearbyPub } from "@/lib/places-client";
 import { supabase } from "@/integrations/supabase/client";
 import { FREE_VIEW_LIMIT, isOverFreeLimit, viewedCount } from "@/lib/access-gate";
 
@@ -34,7 +33,6 @@ function distanceMiles(a: { lat: number; lng: number }, b: { lat: number; lng: n
 
 function Home() {
   const navigate = useNavigate();
-  const search = useServerFn(searchNearbyPubs);
   const mapRef = useRef<HomeMapHandle>(null);
   const today = new Date().getDay();
 
@@ -44,6 +42,7 @@ function Home() {
   const [ratings, setRatings] = useState<Rating[]>([]);
   const [origin, setOrigin] = useState(LONDON);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [hasRated, setHasRated] = useState(false);
   const [freeLeft, setFreeLeft] = useState(FREE_VIEW_LIMIT);
@@ -65,8 +64,9 @@ function Home() {
   const load = useCallback(
     async (center: { lat: number; lng: number }, q?: string) => {
       setLoading(true);
+      setSearchError(false);
       try {
-        const found = await search({ data: { lat: center.lat, lng: center.lng, radius: 1500, query: q || undefined } });
+        const found = await searchPubs({ lat: center.lat, lng: center.lng, radius: 1500, query: q || undefined });
         setPubs(found ?? []);
         setOrigin(center);
         // Ratings are readable by signed-in users only (RLS); guests see no scores.
@@ -81,11 +81,12 @@ function Home() {
         }
       } catch (e) {
         console.error(e);
+        setSearchError(true);
       } finally {
         setLoading(false);
       }
     },
-    [search],
+    [],
   );
 
   // Recentre on the user when we get a location. The geolocation timeout only
@@ -240,7 +241,10 @@ function Home() {
           )}
         </div>
         <div className="-mx-5 flex flex-col gap-3 overflow-y-auto px-5 pb-1">
-          {!loading && scored.length === 0 && (
+          {!loading && searchError && (
+            <p role="alert" className="m-0 py-4 text-sm text-muted-foreground">Pub search isn't working right now. Try again in a moment.</p>
+          )}
+          {!loading && !searchError && scored.length === 0 && (
             <p className="m-0 py-4 text-sm text-muted-foreground">No pubs found here yet. Move the map and search this area.</p>
           )}
           {scored.map((p) => (
