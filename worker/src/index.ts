@@ -9,6 +9,13 @@ export interface Env {
 }
 
 const SESSION_DAYS = 90;
+// Ratings with this many reports are hidden from everyone until reviewed.
+const REPORT_HIDE_THRESHOLD = 3;
+const REPORT_REASONS = new Set(["offensive", "harassment", "spam", "personal_info", "other"]);
+// SQL that keeps a rating visible to user ?N: not reported by them, and under the threshold.
+const VISIBLE = (userParam: string) => `
+  NOT EXISTS (SELECT 1 FROM reports rp WHERE rp.rating_id = r.id AND rp.reporter_id = ${userParam})
+  AND (SELECT COUNT(*) FROM reports rc WHERE rc.rating_id = r.id) < ${REPORT_HIDE_THRESHOLD}`;
 
 // ---------- small helpers ----------
 
@@ -207,6 +214,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/me" && method === "DELETE") {
     const id = await requireUser(req, env);
     await env.DB.batch([
+      env.DB.prepare("DELETE FROM reports WHERE reporter_id = ?").bind(id),
       env.DB.prepare("DELETE FROM ratings WHERE user_id = ?").bind(id),
       env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
     ]);
@@ -242,26 +250,27 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   // Ratings are for signed-in users only, as on the website.
   const pubRatings = path.match(/^\/pubs\/(.+)\/ratings$/);
   if (pubRatings && method === "GET") {
-    await requireUser(req, env);
+    const me = await requireUser(req, env);
     const { results } = await env.DB.prepare(
-      `SELECT id, user_id, place_id, score, comment, visited_at, day_of_week, display_name, created_at
-       FROM ratings WHERE place_id = ? ORDER BY created_at DESC LIMIT 500`,
+      `SELECT r.id, r.user_id, r.place_id, r.score, r.comment, r.visited_at, r.day_of_week, r.display_name, r.created_at
+       FROM ratings r WHERE r.place_id = ?1 AND ${VISIBLE("?2")} ORDER BY r.created_at DESC LIMIT 500`,
     )
-      .bind(decodeURIComponent(pubRatings[1]))
+      .bind(decodeURIComponent(pubRatings[1]), me)
       .all();
     return json({ ratings: results });
   }
 
   // Score summaries for many pubs (Home list and pins).
   if (path === "/ratings/summary" && method === "POST") {
-    await requireUser(req, env);
+    const me = await requireUser(req, env);
     const b = await readJson<{ place_ids?: unknown }>(req);
     const ids = Array.isArray(b.place_ids) ? b.place_ids.filter((x): x is string => typeof x === "string").slice(0, 100) : [];
     if (!ids.length) return json({ ratings: [] });
     const { results } = await env.DB.prepare(
-      `SELECT place_id, score, day_of_week FROM ratings WHERE place_id IN (${ids.map(() => "?").join(",")})`,
+      `SELECT r.place_id, r.score, r.day_of_week FROM ratings r
+       WHERE r.place_id IN (${ids.map((_, i) => `?${i + 2}`).join(",")}) AND ${VISIBLE("?1")}`,
     )
-      .bind(...ids)
+      .bind(me, ...ids)
       .all();
     return json({ ratings: results });
   }
@@ -286,6 +295,24 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
       .bind(id, userId, placeId, score, str(b.comment, 500), visitedAt, dow, str(b.display_name, 40))
       .run();
     return json({ id }, 201);
+  }
+
+  const reportMatch = path.match(/^\/ratings\/([0-9a-f-]{36})\/report$/);
+  if (reportMatch && method === "POST") {
+    const me = await requireUser(req, env);
+    const b = await readJson<{ reason?: unknown; details?: unknown }>(req);
+    const reason = typeof b.reason === "string" && REPORT_REASONS.has(b.reason) ? b.reason : null;
+    if (!reason) throw new HttpError(400, "reason must be one of " + [...REPORT_REASONS].join(", "));
+    const rating = await env.DB.prepare("SELECT user_id FROM ratings WHERE id = ?").bind(reportMatch[1]).first<{ user_id: string }>();
+    if (!rating) throw new HttpError(404, "Rating not found");
+    if (rating.user_id === me) throw new HttpError(400, "You can't report your own rating");
+    // One report per person per rating; reporting again just keeps the first.
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO reports (id, rating_id, reporter_id, reason, details) VALUES (?, ?, ?, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), reportMatch[1], me, reason, str(b.details, 500))
+      .run();
+    return json({ reported: true }, 201);
   }
 
   const ratingMatch = path.match(/^\/ratings\/([0-9a-f-]{36})$/);

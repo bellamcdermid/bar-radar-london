@@ -22,7 +22,7 @@ function Welcome() {
 
   const finish = () => {
     markOnboarded();
-    navigate({ to: "/plus", search: { from: "onboarding" } });
+    navigate({ to: "/home", replace: true });
   };
   const next = () => (step < STEPS - 1 ? setStep(step + 1) : finish());
 

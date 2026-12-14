@@ -14,7 +14,6 @@ import { Route as AccountRouteImport } from './routes/account'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as MapRouteImport } from './routes/map'
-import { Route as PlusRouteImport } from './routes/plus'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as PubsPlaceIdRouteImport } from './routes/pubs.$placeId'
@@ -45,11 +44,6 @@ const MapRoute = MapRouteImport.update({
   path: '/map',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PlusRoute = PlusRouteImport.update({
-  id: '/plus',
-  path: '/plus',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
@@ -77,7 +71,6 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/home': typeof HomeRoute
   '/map': typeof MapRoute
-  '/plus': typeof PlusRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/welcome': typeof WelcomeRoute
   '/pubs/$placeId': typeof PubsPlaceIdRoute
@@ -89,7 +82,6 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/home': typeof HomeRoute
   '/map': typeof MapRoute
-  '/plus': typeof PlusRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/welcome': typeof WelcomeRoute
   '/pubs/$placeId': typeof PubsPlaceIdRoute
@@ -102,7 +94,6 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/home': typeof HomeRoute
   '/map': typeof MapRoute
-  '/plus': typeof PlusRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/welcome': typeof WelcomeRoute
   '/pubs/$placeId': typeof PubsPlaceIdRoute
@@ -116,7 +107,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/home'
     | '/map'
-    | '/plus'
     | '/sitemap.xml'
     | '/welcome'
     | '/pubs/$placeId'
@@ -128,7 +118,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/home'
     | '/map'
-    | '/plus'
     | '/sitemap.xml'
     | '/welcome'
     | '/pubs/$placeId'
@@ -140,7 +129,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/home'
     | '/map'
-    | '/plus'
     | '/sitemap.xml'
     | '/welcome'
     | '/pubs/$placeId'
@@ -153,7 +141,6 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   HomeRoute: typeof HomeRoute
   MapRoute: typeof MapRoute
-  PlusRoute: typeof PlusRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   WelcomeRoute: typeof WelcomeRoute
   PubsPlaceIdRoute: typeof PubsPlaceIdRoute
@@ -197,13 +184,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MapRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/plus': {
-      id: '/plus'
-      path: '/plus'
-      fullPath: '/plus'
-      preLoaderRoute: typeof PlusRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/sitemap.xml': {
       id: '/sitemap.xml'
       path: '/sitemap.xml'
@@ -241,7 +221,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   HomeRoute: HomeRoute,
   MapRoute: MapRoute,
-  PlusRoute: PlusRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   WelcomeRoute: WelcomeRoute,
   PubsPlaceIdRoute: PubsPlaceIdRoute,

@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { addRating, deleteRating, getPub, getUserId, hasRated as fetchHasRated, listRatings, onAuthChange, savePub } from "@/lib/backend";
+import { addRating, canReport, deleteRating, reportRating, type ReportReason, getPub, getUserId, hasRated as fetchHasRated, listRatings, onAuthChange, savePub } from "@/lib/backend";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import { format, getDay, parseISO } from "date-fns";
-import { ArrowLeft, Flame, Lock, MapPin, Trash2 } from "lucide-react";
+import { ArrowLeft, Flag, Flame, Lock, MapPin, Trash2 } from "lucide-react";
 import { FREE_VIEW_LIMIT, isOverFreeLimit, recordView } from "@/lib/access-gate";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -218,7 +218,7 @@ function PubDetail() {
           ) : (
             <ul className="space-y-3">
               {filtered.map((r) => (
-                <RatingCard key={r.id} rating={r} mine={r.user_id === userId} onDeleted={loadRatings} />
+                <RatingCard key={r.id} rating={r} mine={r.user_id === userId} canFlag={Boolean(userId) && canReport()} onDeleted={loadRatings} />
               ))}
             </ul>
           )}
@@ -396,7 +396,30 @@ function RateForm({ pub, userId, onAdded }: { pub: Pub; userId: string | null; o
   );
 }
 
-function RatingCard({ rating, mine, onDeleted }: { rating: Rating; mine: boolean; onDeleted: () => void }) {
+const REPORT_REASONS: { value: ReportReason; label: string }[] = [
+  { value: "offensive", label: "Offensive or hateful" },
+  { value: "harassment", label: "Targets a real person" },
+  { value: "personal_info", label: "Shares personal info" },
+  { value: "spam", label: "Spam or fake" },
+  { value: "other", label: "Something else" },
+];
+
+function RatingCard({ rating, mine, canFlag, onDeleted }: { rating: Rating; mine: boolean; canFlag: boolean; onDeleted: () => void }) {
+  const [reporting, setReporting] = useState(false);
+  const [reportBusy, setReportBusy] = useState(false);
+  async function report(reason: ReportReason) {
+    setReportBusy(true);
+    try {
+      await reportRating(rating.id, reason);
+      toast.success("Thanks. We've hidden it for you and will review it.");
+      onDeleted();
+    } catch (err: any) {
+      toast.error(err.message ?? "Could not send the report");
+    } finally {
+      setReportBusy(false);
+      setReporting(false);
+    }
+  }
   async function del() {
     if (!confirm("Delete this rating?")) return;
     try {
@@ -428,6 +451,36 @@ function RatingCard({ rating, mine, onDeleted }: { rating: Rating; mine: boolean
           <button onClick={del} className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive">
             <Trash2 className="h-3 w-3" /> Delete
           </button>
+        )}
+        {!mine && canFlag && !reporting && (
+          <button
+            type="button"
+            onClick={() => setReporting(true)}
+            className="mt-2 inline-flex min-h-8 items-center gap-1 text-xs text-muted-foreground hover:text-[var(--burgundy)]"
+          >
+            <Flag className="h-3 w-3" aria-hidden /> Report
+          </button>
+        )}
+        {reporting && (
+          <div role="group" aria-label="Why are you reporting this rating?" className="mt-3 flex flex-col gap-2">
+            <p className="m-0 text-xs font-medium text-foreground">Why are you reporting this?</p>
+            <div className="flex flex-wrap gap-2">
+              {REPORT_REASONS.map((r) => (
+                <button
+                  key={r.value}
+                  type="button"
+                  disabled={reportBusy}
+                  onClick={() => report(r.value)}
+                  className="min-h-9 rounded-full border border-border px-3 text-xs font-medium disabled:opacity-60"
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setReporting(false)} className="self-start min-h-8 text-xs text-muted-foreground">
+              Cancel
+            </button>
+          </div>
         )}
       </div>
     </li>

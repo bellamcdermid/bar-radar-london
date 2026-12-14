@@ -251,9 +251,9 @@ function Home() {
             {day === today ? "Hot tonight near you" : `Hot on ${DAYS[day]} near you`}
           </h1>
           {!hasRated && (
-            <Link to="/plus" className="flex-none rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-[var(--burgundy)]">
+            <span className="flex-none rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-[var(--burgundy)]">
               {freeLeft} of {FREE_VIEW_LIMIT} free left
-            </Link>
+            </span>
           )}
         </div>
         <div className="-mx-5 flex flex-col gap-3 overflow-y-auto px-5 pb-1">

@@ -218,3 +218,16 @@ export async function deleteAccount(): Promise<void> {
   resetMe();
   listeners.forEach((fn) => fn(null));
 }
+
+export type ReportReason = "offensive" | "harassment" | "spam" | "personal_info" | "other";
+
+/** Report another user's rating. In the app it is hidden for you at once. */
+export async function reportRating(ratingId: string, reason: ReportReason): Promise<void> {
+  if (!native()) throw new Error("Reporting is available in the app");
+  await api(`/ratings/${encodeURIComponent(ratingId)}/report`, { method: "POST", body: JSON.stringify({ reason }) });
+}
+
+/** Whether reporting is available here (the app, with the Worker backend). */
+export function canReport(): boolean {
+  return native();
+}
