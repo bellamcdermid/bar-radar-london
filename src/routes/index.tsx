@@ -1,4 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { hasOnboarded, isNativeApp } from "@/lib/native-app";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -19,6 +20,12 @@ export const Route = createFileRoute("/")({
 
 function LandingPage() {
   const [email, setEmail] = useState<string | null>(null);
+  const navigate = useNavigate();
+
+  // The iOS app opens on onboarding the first time, then straight on the map.
+  useEffect(() => {
+    if (isNativeApp()) navigate({ to: hasOnboarded() ? "/home" : "/welcome", replace: true });
+  }, [navigate]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null));
