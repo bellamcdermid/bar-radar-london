@@ -18,6 +18,13 @@ export const Route = createFileRoute("/home")({
   component: Home,
 });
 
+// In the app the page already starts below the status bar (Capacitor's
+// content inset), so the search bar sits right at the top; the website adds
+// the safe area itself.
+const NATIVE = typeof window !== "undefined" && Capacitor.isNativePlatform();
+const TOP = NATIVE ? "top-2" : "top-[max(env(safe-area-inset-top),12px)]";
+const CONTROLS_TOP = NATIVE ? "top-[120px]" : "top-[calc(max(env(safe-area-inset-top),12px)+112px)]";
+
 const LONDON = { lat: 51.5074, lng: -0.1278 };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -164,7 +171,7 @@ function Home() {
     <div className={`fixed inset-0 overflow-hidden text-foreground ${Capacitor.isNativePlatform() ? "pointer-events-none" : "bg-[#F2EFE9]"}`}>
       <HomeMap ref={mapRef} center={LONDON} pins={pins} onSelect={openPub} onReady={onMapReady} />
 
-      <div data-map-overlay className="pointer-events-auto absolute inset-x-4 flex flex-col gap-2.5 top-[max(env(safe-area-inset-top),12px)]">
+      <div data-map-overlay className={`pointer-events-auto absolute inset-x-4 flex flex-col gap-2.5 ${TOP}`}>
         <form
           role="search"
           onSubmit={(e) => {
@@ -213,7 +220,7 @@ function Home() {
         </div>
       </div>
 
-      <div data-map-overlay className="pointer-events-auto absolute right-3 top-[calc(max(env(safe-area-inset-top),12px)+112px)] flex flex-col overflow-hidden rounded-xl bg-white/95 shadow-[0_3px_10px_rgba(0,0,0,0.12)]">
+      <div data-map-overlay className={`pointer-events-auto absolute right-3 ${CONTROLS_TOP} flex flex-col overflow-hidden rounded-xl bg-white/95 shadow-[0_3px_10px_rgba(0,0,0,0.12)]`}>
         <button
           type="button"
           aria-label="Search this area"
