@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hotornotpubs-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": {
+    // Sign in with Apple tokens must be issued for this app.
+    "APPLE_BUNDLE_ID": "uk.hotornotpubs",
+    // Origins allowed to call the API: the iOS app's web view, and local dev.
+    "ALLOWED_ORIGINS": "capacitor://localhost,http://localhost:5180,http://localhost:8080"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "hotornotpubs", "database_id": "REPLACE_AFTER_CREATE", "migrations_dir": "migrations" }
+  ]
+  // Secret (not in this file): SESSION_SECRET, set with `npx wrangler secret put SESSION_SECRET`.
+}

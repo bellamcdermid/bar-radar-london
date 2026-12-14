@@ -10,6 +10,7 @@ import { Flame } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { Capacitor } from "@capacitor/core";
 import { NativeMap } from "@/lib/native-map";
+import { signInWithAppleToken } from "@/lib/backend";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -174,14 +175,9 @@ function AppleOnlySignIn() {
     try {
       const nonce = randomNonce();
       const { identityToken, fullName } = await NativeMap.signInWithApple({ nonce });
-      const { error: authError } = await supabase.auth.signInWithIdToken({
-        provider: "apple",
-        token: identityToken,
-        nonce,
-      });
-      if (authError) throw authError;
-      // Apple only shares the name on the first sign-in; keep it if we got it.
-      if (fullName) await supabase.auth.updateUser({ data: { full_name: fullName } });
+      // The Worker checks Apple's token and starts a session; the first
+      // sign-in creates the account.
+      await signInWithAppleToken(identityToken, nonce, fullName);
       navigate({ to: "/home", replace: true });
     } catch (err: any) {
       if (err?.code === "CANCELED" || err?.message === "canceled") return;

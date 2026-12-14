@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { addRating, getPub, getUserId, onAuthChange, savePub } from "@/lib/backend";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,19 +24,13 @@ const SCORE_LABELS: Record<number, string> = {
 
 export const Route = createFileRoute("/pubs/$placeId_/rate")({
   loader: async ({ params }) => {
-    const { data: pub } = await supabase
-      .from("pubs")
-      .select("*")
-      .eq("place_id", params.placeId)
-      .maybeSingle();
-    if (pub) return { pub: pub as Pub };
+    const pub = await getPub(params.placeId);
+    if (pub) return { pub };
     try {
       const { getPlaceDetails } = await import("@/lib/places-client");
       const details = await getPlaceDetails(params.placeId);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase.from("pubs").upsert(details, { onConflict: "place_id" });
-      }
+      // Save it so it can be rated (signed-in users only; skipped otherwise).
+      await savePub(details).catch(() => {});
       return { pub: details as Pub };
     } catch {
       throw notFound();
@@ -81,14 +75,11 @@ function RatePage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      setUserId(data.user?.id ?? null);
+    getUserId().then((uid) => {
+      setUserId(uid);
       setAuthChecked(true);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
-      setUserId(s?.user?.id ?? null);
-    });
-    return () => sub.subscription.unsubscribe();
+    return onAuthChange(setUserId);
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -101,8 +92,8 @@ function RatePage() {
     setBusy(true);
     try {
       const dow = getDay(parseISO(visitedAt));
-      const { error } = await supabase.from("ratings").insert({
-        user_id: userId,
+      await savePub(pub);
+      await addRating({
         place_id: pub.place_id,
         score,
         comment: comment.trim().slice(0, 500) || null,
@@ -110,7 +101,6 @@ function RatePage() {
         day_of_week: dow,
         display_name: displayName.trim().slice(0, 40) || null,
       });
-      if (error) throw error;
       toast.success("Rating posted");
       navigate({ to: "/pubs/$placeId", params: { placeId: pub.place_id } });
     } catch (err: any) {

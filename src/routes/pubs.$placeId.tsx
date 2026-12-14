@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { addRating, deleteRating, getPub, getUserId, hasRated as fetchHasRated, listRatings, onAuthChange, savePub } from "@/lib/backend";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,21 +38,13 @@ type Rating = {
 
 export const Route = createFileRoute("/pubs/$placeId")({
   loader: async ({ params }) => {
-    const { data: pub } = await supabase
-      .from("pubs")
-      .select("*")
-      .eq("place_id", params.placeId)
-      .maybeSingle();
-    if (pub) return { pub: pub as Pub };
-    // Fallback: pub not yet cached — fetch lightweight details from Google.
+    const pub = await getPub(params.placeId);
+    if (pub) return { pub };
     try {
       const { getPlaceDetails } = await import("@/lib/places-client");
       const details = await getPlaceDetails(params.placeId);
-      // Cache for next time — only signed-in users may write to the pub cache.
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase.from("pubs").upsert(details, { onConflict: "place_id" });
-      }
+      // Save it so it can be rated (signed-in users only; skipped otherwise).
+      await savePub(details).catch(() => {});
       return { pub: details as Pub };
     } catch {
       throw notFound();
@@ -97,35 +89,18 @@ function PubDetail() {
 
   async function loadRatings() {
     // Ratings table is gated by RLS to authenticated users; skip for guests.
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      setRatings([]);
-      return;
-    }
-    const { data } = await supabase
-      .from("ratings")
-      .select("*")
-      .eq("place_id", pub.place_id)
-      .order("created_at", { ascending: false });
-    setRatings((data ?? []) as Rating[]);
+    setRatings(await listRatings(pub.place_id).catch(() => []));
   }
 
   useEffect(() => {
     let cancelled = false;
     async function init() {
-      const { data } = await supabase.auth.getUser();
-      const uid = data.user?.id ?? null;
+      const uid = await getUserId();
       if (cancelled) return;
       setUserId(uid);
       // Check if this user has ever rated anything (unlocks unlimited browsing).
       let rated = false;
-      if (uid) {
-        const { count } = await supabase
-          .from("ratings")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", uid);
-        rated = (count ?? 0) > 0;
-      }
+      if (uid) rated = await fetchHasRated();
       if (cancelled) return;
       setHasRated(rated);
       // Gate: anyone over the free-view limit who has not yet rated.
@@ -136,13 +111,13 @@ function PubDetail() {
       if (!blocked) loadRatings();
     }
     init();
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
-      setUserId(s?.user?.id ?? null);
+    const unsubscribe = onAuthChange((uid) => {
+      setUserId(uid);
       init();
     });
     return () => {
       cancelled = true;
-      sub.subscription.unsubscribe();
+      unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pub.place_id]);
@@ -329,8 +304,8 @@ function RateForm({ pub, userId, onAdded }: { pub: Pub; userId: string | null; o
     setBusy(true);
     try {
       const dow = getDay(parseISO(visitedAt));
-      const { error } = await supabase.from("ratings").insert({
-        user_id: userId!,
+      await savePub(pub);
+      await addRating({
         place_id: pub.place_id,
         score,
         comment: trimmedComment || null,
@@ -338,7 +313,6 @@ function RateForm({ pub, userId, onAdded }: { pub: Pub; userId: string | null; o
         day_of_week: dow,
         display_name: trimmedName,
       });
-      if (error) throw error;
       toast.success("Rating posted");
       setComment("");
       onAdded();
@@ -425,11 +399,12 @@ function RateForm({ pub, userId, onAdded }: { pub: Pub; userId: string | null; o
 function RatingCard({ rating, mine, onDeleted }: { rating: Rating; mine: boolean; onDeleted: () => void }) {
   async function del() {
     if (!confirm("Delete this rating?")) return;
-    const { error } = await supabase.from("ratings").delete().eq("id", rating.id);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await deleteRating(rating.id);
       toast.success("Deleted");
       onDeleted();
+    } catch (err: any) {
+      toast.error(err.message ?? "Could not delete");
     }
   }
   const color = rating.score >= 8 ? "bg-[var(--burgundy)] text-cream" : rating.score >= 6 ? "bg-[var(--coral)] text-[var(--burgundy)]" : "bg-[var(--rose)] text-[var(--burgundy)]";

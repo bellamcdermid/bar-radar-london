@@ -5,7 +5,7 @@ import { HomeMap, type HomeMapHandle, type MapPin } from "@/components/HomeMap";
 import { Capacitor } from "@capacitor/core";
 import { NativeMap } from "@/lib/native-map";
 import { searchPubs, type NearbyPub } from "@/lib/places-client";
-import { supabase } from "@/integrations/supabase/client";
+import { getUserId, hasRated as fetchHasRated, ratingSummaries } from "@/lib/backend";
 import { FREE_VIEW_LIMIT, isOverFreeLimit, viewedCount } from "@/lib/access-gate";
 
 export const Route = createFileRoute("/home")({
@@ -61,15 +61,9 @@ function Home() {
 
   useEffect(() => {
     setFreeLeft(Math.max(0, FREE_VIEW_LIMIT - viewedCount()));
-    supabase.auth.getUser().then(async ({ data }) => {
-      const uid = data.user?.id;
+    getUserId().then(async (uid) => {
       setSignedIn(Boolean(uid));
-      if (!uid) return;
-      const { count } = await supabase
-        .from("ratings")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", uid);
-      setHasRated((count ?? 0) > 0);
+      if (uid) setHasRated(await fetchHasRated());
     });
   }, []);
 
@@ -86,12 +80,9 @@ function Home() {
         setOrigin(center);
         // Ratings are readable by signed-in users only (RLS); guests see no scores.
         if (found?.length) {
-          const { data } = await supabase
-            .from("ratings")
-            .select("place_id, score, day_of_week")
-            .in("place_id", found.map((p) => p.place_id));
+          const data = await ratingSummaries(found.map((p) => p.place_id));
           if (!current()) return;
-          setRatings((data ?? []) as Rating[]);
+          setRatings(data);
         } else {
           setRatings([]);
         }
@@ -202,8 +193,8 @@ function Home() {
             className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[#6E6E73]"
           />
           <Link
-            to={signedIn ? "/home" : "/auth"}
-            aria-label={signedIn ? "Signed in" : "Sign in"}
+            to={signedIn ? "/account" : "/auth"}
+            aria-label={signedIn ? "Account" : "Sign in"}
             className="h-9 w-9 flex-none rounded-full bg-accent"
           />
         </form>
