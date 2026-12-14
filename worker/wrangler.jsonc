@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hotornotpubs-api",
+  "account_id": "404409d96143505637f490179e96348a",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
@@ -11,7 +12,7 @@
     "ALLOWED_ORIGINS": "capacitor://localhost,http://localhost:5180,http://localhost:8080"
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "hotornotpubs", "database_id": "REPLACE_AFTER_CREATE", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "hotornotpubs", "database_id": "c5080529-8874-4a31-a265-fbcd9c308e2b", "migrations_dir": "migrations" }
   ]
   // Secret (not in this file): SESSION_SECRET, set with `npx wrangler secret put SESSION_SECRET`.
 }

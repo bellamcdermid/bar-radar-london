@@ -35,6 +35,8 @@ workflows:
         - appstore_credentials
         - app_env
       vars:
+        # The app's backend (Cloudflare Worker in worker/). Not a secret.
+        VITE_API_URL: "https://hotornotpubs-api.onurural57.workers.dev"
         BUNDLE_ID: "uk.hotornotpubs"
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
