@@ -2,6 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Flame, Loader2, Lock, LocateFixed, Search, Wine } from "lucide-react";
 import { HomeMap, type HomeMapHandle, type MapPin } from "@/components/HomeMap";
+import { Capacitor } from "@capacitor/core";
+import { NativeMap } from "@/lib/native-map";
 import { searchPubs, type NearbyPub } from "@/lib/places-client";
 import { supabase } from "@/integrations/supabase/client";
 import { FREE_VIEW_LIMIT, isOverFreeLimit, viewedCount } from "@/lib/access-gate";
@@ -92,6 +94,15 @@ function Home() {
   // Recentre on the user when we get a location. The geolocation timeout only
   // starts after the permission prompt is answered, so never wait on it.
   const locate = useCallback(() => {
+    if (Capacitor.isNativePlatform()) {
+      NativeMap.locate()
+        .then((c) => {
+          mapRef.current?.centerOn(c.lat, c.lng);
+          load(c);
+        })
+        .catch(() => {});
+      return;
+    }
     navigator.geolocation?.getCurrentPosition(
       (pos) => {
         const c = { lat: pos.coords.latitude, lng: pos.coords.longitude };
@@ -150,16 +161,15 @@ function Home() {
   const dayOrder = Array.from({ length: 7 }, (_, i) => (today + i) % 7);
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#F2EFE9] text-foreground">
+    <div className={`fixed inset-0 overflow-hidden text-foreground ${Capacitor.isNativePlatform() ? "pointer-events-none" : "bg-[#F2EFE9]"}`}>
       <HomeMap ref={mapRef} center={LONDON} pins={pins} onSelect={openPub} onReady={onMapReady} />
 
-      <div className="absolute inset-x-4 flex flex-col gap-2.5 top-[max(env(safe-area-inset-top),12px)]">
+      <div data-map-overlay className="pointer-events-auto absolute inset-x-4 flex flex-col gap-2.5 top-[max(env(safe-area-inset-top),12px)]">
         <form
           role="search"
           onSubmit={(e) => {
             e.preventDefault();
-            const c = mapRef.current?.getCenter() ?? origin;
-            load(c, query.trim());
+            mapRef.current?.getCenter().then((c) => load(c ?? origin, query.trim()));
           }}
           className="flex h-[50px] items-center gap-2.5 rounded-2xl bg-white/95 pl-4 pr-2 shadow-[0_4px_16px_rgba(0,0,0,0.12)]"
         >
@@ -203,13 +213,12 @@ function Home() {
         </div>
       </div>
 
-      <div className="absolute right-3 top-[calc(max(env(safe-area-inset-top),12px)+112px)] flex flex-col overflow-hidden rounded-xl bg-white/95 shadow-[0_3px_10px_rgba(0,0,0,0.12)]">
+      <div data-map-overlay className="pointer-events-auto absolute right-3 top-[calc(max(env(safe-area-inset-top),12px)+112px)] flex flex-col overflow-hidden rounded-xl bg-white/95 shadow-[0_3px_10px_rgba(0,0,0,0.12)]">
         <button
           type="button"
           aria-label="Search this area"
           onClick={() => {
-            const c = mapRef.current?.getCenter();
-            if (c) load(c, query.trim());
+            mapRef.current?.getCenter().then((c) => c && load(c, query.trim()));
           }}
           className="flex h-11 w-11 items-center justify-center text-[#0A84FF]"
         >
@@ -227,7 +236,9 @@ function Home() {
 
       <section
         aria-label="Hot tonight near you"
-        className="absolute inset-x-0 bottom-0 flex max-h-[44dvh] flex-col gap-3 rounded-t-[28px] bg-background px-5 pt-2.5 shadow-[0_-4px_24px_rgba(0,0,0,0.12)] pb-[max(env(safe-area-inset-bottom),16px)]"
+        data-map-overlay
+        data-map-sheet
+        className="pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[44dvh] flex-col gap-3 rounded-t-[28px] bg-background px-5 pt-2.5 shadow-[0_-4px_24px_rgba(0,0,0,0.12)] pb-[max(env(safe-area-inset-bottom),16px)]"
       >
         <span aria-hidden className="h-[5px] w-9 self-center rounded-full bg-[#D6C6BA]" />
         <div className="flex items-center justify-between gap-2">

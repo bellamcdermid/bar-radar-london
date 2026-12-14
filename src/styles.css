@@ -179,3 +179,10 @@
   --color-cream: var(--cream);
   --color-gold: var(--gold);
 }
+
+/* While the native Apple map is shown (iOS app), the page is transparent so
+   the map behind the web view shows through. */
+html.native-map,
+html.native-map body {
+  background: transparent !important;
+}

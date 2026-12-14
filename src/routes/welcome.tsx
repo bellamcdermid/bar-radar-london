@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { Flame, MapPin } from "lucide-react";
-import { markOnboarded } from "@/lib/native-app";
+import { isNativeApp, markOnboarded } from "@/lib/native-app";
+import { NativeMap } from "@/lib/native-map";
 
 export const Route = createFileRoute("/welcome")({
   head: () => ({
@@ -27,7 +28,9 @@ function Welcome() {
 
   const askLocation = () => {
     // Triggers the iOS permission prompt; we continue whatever the answer.
-    if (navigator.geolocation) {
+    if (isNativeApp()) {
+      NativeMap.locate().finally(finish);
+    } else if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         () => finish(),
         () => finish(),
