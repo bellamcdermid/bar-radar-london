@@ -10,6 +10,10 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { DEBUG_SIGNED_IN, installDebugAuth } from "@/lib/debug-auth";
+
+// Before any screen asks who is signed in.
+installDebugAuth();
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -133,6 +137,14 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      {DEBUG_SIGNED_IN && (
+        <div
+          role="status"
+          className="pointer-events-none fixed left-1/2 bottom-1 z-[1000] -translate-x-1/2 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-black"
+        >
+          DEBUG · signed in
+        </div>
+      )}
     </QueryClientProvider>
   );
 }
