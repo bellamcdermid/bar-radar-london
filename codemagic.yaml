@@ -41,9 +41,15 @@ workflows:
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
 
-    # No `triggering:` block: builds are started manually from the Codemagic
-    # UI. Add one here if you want pushes to build automatically — note the
-    # free tier is 500 macOS minutes/month.
+    # Every push to main builds the app and uploads it to TestFlight.
+    # (Codemagic's free tier is 500 macOS minutes a month.)
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: true
 
     scripts:
       - name: Install dependencies
