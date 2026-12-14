@@ -76,6 +76,9 @@ class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, CLLocatio
     }()
     private var pendingLocate: [CAPPluginCall] = []
     private var pendingAppleSignIn: CAPPluginCall?
+    /// MKLocalSearch objects must stay alive until they answer, or iOS may
+    /// drop them and the completion never runs.
+    private var activeSearches: [ObjectIdentifier: MKLocalSearch] = [:]
     private let burgundy = UIColor(red: 0x76 / 255, green: 0x18 / 255, blue: 0x26 / 255, alpha: 1)
 
     private var pageView: PassthroughWebView? { bridge?.webView as? PassthroughWebView }
@@ -225,25 +228,19 @@ class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, CLLocatio
         let region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lng),
                                         latitudinalMeters: radius * 2, longitudinalMeters: radius * 2)
         let terms = query.isEmpty ? ["pub", "bar", "cocktail bar", "wine bar"] : ["\(query) pub", "\(query) bar"]
-        let group = DispatchGroup()
+        // Everything below runs on the main queue, so no locking is needed.
+        DispatchQueue.main.async {
         var items: [MKMapItem] = []
         var failures = 0
-        let lock = NSLock()
-        for term in terms {
-            group.enter()
-            let req = MKLocalSearch.Request()
-            req.naturalLanguageQuery = term
-            req.region = region
-            req.resultTypes = .pointOfInterest
-            MKLocalSearch(request: req).start { response, error in
-                lock.lock()
-                if let response = response { items.append(contentsOf: response.mapItems) } else if error != nil { failures += 1 }
-                lock.unlock()
-                group.leave()
-            }
-        }
-        group.notify(queue: .main) {
-            if failures == terms.count { return call.reject("Pub search failed") }
+        var remaining = terms.count
+        var finished = false
+        var searches: [MKLocalSearch] = []
+
+        func finish() {
+            if finished { return }
+            finished = true
+            searches.forEach { $0.cancel(); self.activeSearches[ObjectIdentifier($0)] = nil }
+            if items.isEmpty && failures > 0 { return call.reject("Pub search failed") }
             let excluded: Set<MKPointOfInterestCategory> = [.hotel]
             var seen = Set<String>()
             var pubs: [JSObject] = []
@@ -259,6 +256,25 @@ class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, CLLocatio
                 pubs.append(["place_id": id, "name": name, "address": address, "lat": c.latitude, "lng": c.longitude])
             }
             call.resolve(["pubs": pubs])
+        }
+
+        for term in terms {
+            let req = MKLocalSearch.Request()
+            req.naturalLanguageQuery = term
+            req.region = region
+            req.resultTypes = .pointOfInterest
+            let search = MKLocalSearch(request: req)
+            searches.append(search)
+            self.activeSearches[ObjectIdentifier(search)] = search
+            search.start { response, error in
+                self.activeSearches[ObjectIdentifier(search)] = nil
+                if let response = response { items.append(contentsOf: response.mapItems) } else if error != nil { failures += 1 }
+                remaining -= 1
+                if remaining == 0 { finish() }
+            }
+        }
+        // Never leave the page waiting: answer with what we have after 10 s.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { finish() }
         }
     }
 

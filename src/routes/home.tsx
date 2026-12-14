@@ -43,6 +43,9 @@ function distanceMiles(a: { lat: number; lng: number }, b: { lat: number; lng: n
 function Home() {
   const navigate = useNavigate();
   const mapRef = useRef<HomeMapHandle>(null);
+  // Several searches can overlap (London first, then your location); only the
+  // newest one may update the list and the spinner.
+  const searchSeq = useRef(0);
   const today = new Date().getDay();
 
   const [day, setDay] = useState<number>(today);
@@ -72,10 +75,13 @@ function Home() {
 
   const load = useCallback(
     async (center: { lat: number; lng: number }, q?: string) => {
+      const seq = ++searchSeq.current;
+      const current = () => seq === searchSeq.current;
       setLoading(true);
       setSearchError(false);
       try {
         const found = await searchPubs({ lat: center.lat, lng: center.lng, radius: 1500, query: q || undefined });
+        if (!current()) return;
         setPubs(found ?? []);
         setOrigin(center);
         // Ratings are readable by signed-in users only (RLS); guests see no scores.
@@ -84,15 +90,16 @@ function Home() {
             .from("ratings")
             .select("place_id, score, day_of_week")
             .in("place_id", found.map((p) => p.place_id));
+          if (!current()) return;
           setRatings((data ?? []) as Rating[]);
         } else {
           setRatings([]);
         }
       } catch (e) {
         console.error(e);
-        setSearchError(true);
+        if (current()) setSearchError(true);
       } finally {
-        setLoading(false);
+        if (current()) setLoading(false);
       }
     },
     [],
