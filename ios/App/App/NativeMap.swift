@@ -3,6 +3,8 @@ import MapKit
 import WebKit
 import Capacitor
 import CoreLocation
+import AuthenticationServices
+import CryptoKit
 
 /// Root view controller: Capacitor's bridge plus a native Apple map that sits
 /// behind the (transparent) web page on screens that ask for it.
@@ -47,7 +49,8 @@ final class PubAnnotation: NSObject, MKAnnotation {
 }
 
 @objc(NativeMapPlugin)
-class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, CLLocationManagerDelegate {
+class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, CLLocationManagerDelegate,
+    ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     let identifier = "NativeMapPlugin"
     let jsName = "NativeMap"
     let pluginMethods: [CAPPluginMethod] = [
@@ -59,6 +62,8 @@ class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, CLLocatio
         CAPPluginMethod(name: "setInteractiveRects", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBottomInset", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "locate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "searchPubs", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "signInWithApple", returnType: CAPPluginReturnPromise),
     ]
 
     private var map: MKMapView?
@@ -70,6 +75,7 @@ class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, CLLocatio
         return m
     }()
     private var pendingLocate: [CAPPluginCall] = []
+    private var pendingAppleSignIn: CAPPluginCall?
     private let burgundy = UIColor(red: 0x76 / 255, green: 0x18 / 255, blue: 0x26 / 255, alpha: 1)
 
     private var pageView: PassthroughWebView? { bridge?.webView as? PassthroughWebView }
@@ -205,6 +211,111 @@ class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, CLLocatio
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         pendingLocate.forEach { $0.reject(error.localizedDescription) }
         pendingLocate = []
+    }
+
+    /// Pubs and bars near a point, from Apple's place search (no Google).
+    /// Runs a few searches ("pub", "bar", ...) and merges them, since each
+    /// returns a limited number of results.
+    @objc func searchPubs(_ call: CAPPluginCall) {
+        guard let lat = call.getDouble("lat"), let lng = call.getDouble("lng") else {
+            return call.reject("lat and lng required")
+        }
+        let radius = min(max(call.getDouble("radius") ?? 1500, 200), 5000)
+        let query = (call.getString("query") ?? "").trimmingCharacters(in: .whitespaces)
+        let region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lng),
+                                        latitudinalMeters: radius * 2, longitudinalMeters: radius * 2)
+        let terms = query.isEmpty ? ["pub", "bar", "cocktail bar", "wine bar"] : ["\(query) pub", "\(query) bar"]
+        let group = DispatchGroup()
+        var items: [MKMapItem] = []
+        var failures = 0
+        let lock = NSLock()
+        for term in terms {
+            group.enter()
+            let req = MKLocalSearch.Request()
+            req.naturalLanguageQuery = term
+            req.region = region
+            req.resultTypes = .pointOfInterest
+            MKLocalSearch(request: req).start { response, error in
+                lock.lock()
+                if let response = response { items.append(contentsOf: response.mapItems) } else if error != nil { failures += 1 }
+                lock.unlock()
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            if failures == terms.count { return call.reject("Pub search failed") }
+            let excluded: Set<MKPointOfInterestCategory> = [.hotel]
+            var seen = Set<String>()
+            var pubs: [JSObject] = []
+            for item in items {
+                if let cat = item.pointOfInterestCategory, excluded.contains(cat) { continue }
+                let c = item.placemark.coordinate
+                let name = item.name ?? "Unnamed"
+                let id = Self.placeId(for: item)
+                if seen.contains(id) { continue }
+                seen.insert(id)
+                let address = [item.placemark.subThoroughfare, item.placemark.thoroughfare, item.placemark.locality]
+                    .compactMap { $0 }.joined(separator: " ")
+                pubs.append(["place_id": id, "name": name, "address": address, "lat": c.latitude, "lng": c.longitude])
+            }
+            call.resolve(["pubs": pubs])
+        }
+    }
+
+    /// A stable ID for a place: name plus position rounded to ~10 m, prefixed
+    /// so it never clashes with the website's Google place IDs. (Apple's own
+    /// identifier exists only on iOS 18+, so devices would disagree.)
+    static func placeId(for item: MKMapItem) -> String {
+        let c = item.placemark.coordinate
+        let name = (item.name ?? "").lowercased().filter { $0.isLetter || $0.isNumber }
+        return String(format: "apple:%@@%.4f,%.4f", name, c.latitude, c.longitude)
+    }
+
+    /// Native Sign in with Apple. The page passes a random nonce; Apple gets
+    /// its SHA-256 and the page later gives Supabase the raw nonce with the
+    /// identity token, which proves the token was made for this sign-in.
+    @objc func signInWithApple(_ call: CAPPluginCall) {
+        guard let nonce = call.getString("nonce"), !nonce.isEmpty else {
+            return call.reject("nonce required")
+        }
+        let hashed = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+        DispatchQueue.main.async {
+            let request = ASAuthorizationAppleIDProvider().createRequest()
+            request.requestedScopes = [.fullName, .email]
+            request.nonce = hashed
+            let controller = ASAuthorizationController(authorizationRequests: [request])
+            controller.delegate = self
+            controller.presentationContextProvider = self
+            self.pendingAppleSignIn = call
+            controller.performRequests()
+        }
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        return bridge?.viewController?.view.window ?? ASPresentationAnchor()
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        guard let call = pendingAppleSignIn else { return }
+        pendingAppleSignIn = nil
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let tokenData = credential.identityToken,
+              let token = String(data: tokenData, encoding: .utf8) else {
+            return call.reject("Apple did not return an identity token")
+        }
+        // Apple sends the name only on the very first sign-in.
+        let name = [credential.fullName?.givenName, credential.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
+        call.resolve(["identityToken": token, "fullName": name])
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        guard let call = pendingAppleSignIn else { return }
+        pendingAppleSignIn = nil
+        if (error as? ASAuthorizationError)?.code == .canceled {
+            call.reject("canceled", "CANCELED")
+        } else {
+            call.reject(error.localizedDescription)
+        }
     }
 
     private func makeMap(in web: PassthroughWebView) -> MKMapView {

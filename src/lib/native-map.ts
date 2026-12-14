@@ -15,6 +15,12 @@ interface NativeMapPlugin {
   setBottomInset(opts: { bottom: number }): Promise<void>;
   /** Asks for location permission natively (once) and returns the position. */
   locate(): Promise<{ lat: number; lng: number }>;
+  /** Native Sign in with Apple. Pass a random nonce; give Supabase the same raw nonce. */
+  signInWithApple(opts: { nonce: string }): Promise<{ identityToken: string; fullName: string }>;
+  /** Pubs and bars from Apple's place search. IDs are prefixed "apple:". */
+  searchPubs(opts: { lat: number; lng: number; radius?: number; query?: string }): Promise<{
+    pubs: { place_id: string; name: string; address: string; lat: number; lng: number }[];
+  }>;
   addListener(event: "pinTap", fn: (e: { id: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: "regionChange", fn: (e: { lat: number; lng: number }) => void): Promise<PluginListenerHandle>;
 }

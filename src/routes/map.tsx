@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { isNativeApp } from "@/lib/native-app";
 import { PubMap } from "@/components/PubMap";
 import { SiteHeader } from "@/components/SiteHeader";
 
@@ -15,6 +16,8 @@ export const Route = createFileRoute("/map")({
 });
 
 function MapPage() {
+  // The app's map is Home (native Apple map); this page is the website's Google map.
+  if (isNativeApp()) return <Navigate to="/home" replace />;
   return (
     <div className="min-h-screen bg-background">
       <SiteHeader />

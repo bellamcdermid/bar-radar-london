@@ -18,12 +18,7 @@
 #     VITE_SUPABASE_URL
 #     VITE_SUPABASE_PUBLISHABLE_KEY
 #     VITE_SUPABASE_PROJECT_ID
-#     VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY
-#     VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_TRACKING_ID
-#     VITE_GOOGLE_PLACES_IOS_KEY    Google Cloud key for pub search in the app.
-#                                  Restrict it to iOS apps, bundle ID
-#                                  uk.hotornotpubs, and to Places API (New) only:
-#                                  it ships inside the app.
+#   (No Google keys: the app uses a native Apple map and Apple place search.)
 
 workflows:
   ios-testflight:
